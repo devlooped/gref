@@ -103,30 +103,32 @@ jobs:
             } > "$WORK/specs/latest.md"
 
             # Update versions data: latest + prepend tag if new
+            # Heredoc body/delimiter must sit at the run-block base indent so YAML
+            # strips cleanly and bash sees an unindented PY terminator.
             DATA_DIR="$WORK/_data" TAG="$TAG" python3 <<'PY'
-import os, pathlib
-data_dir = pathlib.Path(os.environ["DATA_DIR"])
-tag = os.environ["TAG"]
-data_dir.mkdir(parents=True, exist_ok=True)
-path = data_dir / "versions.yml"
-versions = []
-if path.exists():
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line.startswith("- "):
-            v = line[2:].strip().strip("'\"")
-            if v and v not in versions:
-                versions.append(v)
-if tag in versions:
-    versions = [tag] + [v for v in versions if v != tag]
-else:
-    versions = [tag] + versions
-path.write_text(
-    "latest: " + tag + "\nall:\n" + "".join(f"- {v}\n" for v in versions),
-    encoding="utf-8",
-)
-print(path.read_text(encoding="utf-8"))
-PY
+          import os, pathlib
+          data_dir = pathlib.Path(os.environ["DATA_DIR"])
+          tag = os.environ["TAG"]
+          data_dir.mkdir(parents=True, exist_ok=True)
+          path = data_dir / "versions.yml"
+          versions = []
+          if path.exists():
+              for line in path.read_text(encoding="utf-8").splitlines():
+                  line = line.strip()
+                  if line.startswith("- "):
+                      v = line[2:].strip().strip("'\"")
+                      if v and v not in versions:
+                          versions.append(v)
+          if tag in versions:
+              versions = [tag] + [v for v in versions if v != tag]
+          else:
+              versions = [tag] + versions
+          path.write_text(
+              "latest: " + tag + "\nall:\n" + "".join(f"- {v}\n" for v in versions),
+              encoding="utf-8",
+          )
+          print(path.read_text(encoding="utf-8"))
+          PY
           fi
 
           cd "$WORK"
