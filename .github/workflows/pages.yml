@@ -1,0 +1,146 @@
+name: pages
+
+on:
+  release:
+    types: [published]
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "readme.md"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Resolve includes
+        uses: devlooped/actions-includes@v2
+        with:
+          include: "*.md"
+          exclude: "gref.md"
+          recurse: true
+          validate: true
+
+      - name: Publish docs branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          SOURCE="$GITHUB_WORKSPACE"
+          WORK=$(mktemp -d)
+          REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+
+          if git ls-remote --exit-code --heads "$REMOTE" docs >/dev/null 2>&1; then
+            git clone --depth 1 --branch docs "$REMOTE" "$WORK"
+          else
+            git clone --depth 1 "$REMOTE" "$WORK"
+            cd "$WORK"
+            git checkout --orphan docs
+            git rm -rf . >/dev/null 2>&1 || true
+            cd "$SOURCE"
+          fi
+
+          # Overlay Jekyll shell from main (resolved includes). Preserve specs/ and _data/.
+          find "$WORK" -mindepth 1 -maxdepth 1 \
+            ! -name '.git' ! -name 'specs' ! -name '_data' \
+            -exec rm -rf {} +
+
+          # Copy site contents into docs root
+          cp -a "$SOURCE/site/." "$WORK/"
+
+          mkdir -p "$WORK/specs" "$WORK/_data"
+
+          # Snapshot spec on GitHub Release
+          if [ "$EVENT_NAME" = "release" ]; then
+            TAG="$RELEASE_TAG"
+            if [ -z "$TAG" ]; then
+              echo "Release tag is empty" >&2
+              exit 1
+            fi
+
+            {
+              echo "---"
+              echo "layout: default"
+              echo "mode: spec"
+              echo "version: $TAG"
+              echo "title: gref $TAG"
+              echo "permalink: /specs/$TAG/"
+              echo "---"
+              echo
+              cat "$SOURCE/gref.md"
+            } > "$WORK/specs/${TAG}.md"
+
+            {
+              echo "---"
+              echo "layout: default"
+              echo "mode: spec"
+              echo "version: latest"
+              echo "title: gref latest"
+              echo "permalink: /specs/latest/"
+              echo "---"
+              echo
+              cat "$SOURCE/gref.md"
+            } > "$WORK/specs/latest.md"
+
+            # Update versions data: latest + prepend tag if new
+            DATA_DIR="$WORK/_data" TAG="$TAG" python3 <<'PY'
+import os, pathlib
+data_dir = pathlib.Path(os.environ["DATA_DIR"])
+tag = os.environ["TAG"]
+data_dir.mkdir(parents=True, exist_ok=True)
+path = data_dir / "versions.yml"
+versions = []
+if path.exists():
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line.startswith("- "):
+            v = line[2:].strip().strip("'\"")
+            if v and v not in versions:
+                versions.append(v)
+if tag in versions:
+    versions = [tag] + [v for v in versions if v != tag]
+else:
+    versions = [tag] + versions
+path.write_text(
+    "latest: " + tag + "\nall:\n" + "".join(f"- {v}\n" for v in versions),
+    encoding="utf-8",
+)
+print(path.read_text(encoding="utf-8"))
+PY
+          fi
+
+          cd "$WORK"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to publish."
+            exit 0
+          fi
+
+          if [ "$EVENT_NAME" = "release" ]; then
+            MSG="pages: publish ${RELEASE_TAG}"
+          else
+            MSG="pages: update site shell"
+          fi
+
+          git commit -m "$MSG"
+          git push "$REMOTE" HEAD:docs

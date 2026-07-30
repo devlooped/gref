@@ -1,0 +1,26 @@
+title: gref
+description: git-backed remote references — owner/repo@ref:path
+url: https://gref.sh
+baseurl: ""
+
+markdown: kramdown
+kramdown:
+  input: GFM
+  hard_wrap: false
+  syntax_highlighter_opts:
+    disable: true
+
+permalink: pretty
+exclude:
+  - README.md
+
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default
+  - scope:
+      path: "specs"
+    values:
+      layout: default
+      mode: spec
