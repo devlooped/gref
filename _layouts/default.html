@@ -28,7 +28,7 @@
   <header class="site-header">
     <div class="header-inner">
       <a class="brand" href="{{ '/' | relative_url }}" aria-label="gref home">
-        <span class="brand-mark" aria-hidden="true"> inter</span>
+        <span class="brand-mark" aria-hidden="true">∷</span>
         <span class="brand-name">gref</span>
         <span class="brand-tag">spec</span>
       </a>
@@ -40,7 +40,7 @@
             {% assign latest = site.data.versions.latest %}
             {% if latest %}
             <option value="{{ '/' | relative_url }}"
-              {% if page.mode == 'home' or page.version == 'latest' %}selected{% endif %}>
+              {% if page.version == 'latest' or page.url == '/' %}selected{% endif %}>
               latest ({{ latest }})
             </option>
             {% for v in site.data.versions.all %}
@@ -79,39 +79,19 @@
       <div class="toc-sticky">
         <p class="toc-heading">On this page</p>
         <nav id="toc" class="toc"></nav>
-        {% if page.mode == 'spec' and page.version %}
+        {% if page.version and site.data.versions.latest %}
         <p class="toc-meta">
-          {% if page.version == 'latest' and site.data.versions.latest %}
+          {% if page.version == 'latest' %}
           <a href="https://github.com/devlooped/gref/blob/docs/specs/{{ site.data.versions.latest }}.md">Raw markdown</a>
           {% else %}
           <a href="https://github.com/devlooped/gref/blob/docs/specs/{{ page.version }}.md">Raw markdown</a>
           {% endif %}
-        </p>
-        {% elsif page.mode == 'home' and site.data.versions.latest %}
-        <p class="toc-meta">
-          <a href="https://github.com/devlooped/gref/blob/docs/specs/{{ site.data.versions.latest }}.md">Raw markdown</a>
         </p>
         {% endif %}
       </div>
     </aside>
 
     <main class="content" id="content" tabindex="-1">
-      {% if page.mode == 'home' %}
-      <section class="pitch prose" id="pitch">
-        {{ content }}
-      </section>
-
-      {% assign latest_page = site.pages | where_exp: "p", "p.path == 'specs/latest.md'" | first %}
-      {% if latest_page %}
-      <hr class="section-rule" />
-      <section class="spec prose" id="spec" data-toc-root>
-        {% if site.data.versions.latest %}
-        <p class="spec-version-label">Specification · {{ site.data.versions.latest }}</p>
-        {% endif %}
-        {{ latest_page.content }}
-      </section>
-      {% endif %}
-      {% else %}
       <section class="spec prose" id="spec" data-toc-root>
         {% if page.version and page.version != 'latest' %}
         <p class="spec-version-label">Specification · {{ page.version }}</p>
@@ -120,7 +100,6 @@
         {% endif %}
         {{ content }}
       </section>
-      {% endif %}
     </main>
   </div>
 
