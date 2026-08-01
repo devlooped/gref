@@ -1,5 +1,5 @@
 title: gref
-description: git-backed remote references — owner/repo@ref:path
+description: git-backed remote references — owner/repo@ref:name
 url: https://gref.sh
 baseurl: ""
 
