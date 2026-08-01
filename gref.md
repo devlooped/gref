@@ -2,11 +2,11 @@
 
 **g**it-backed **ref**erences.
 
-A compact, human-writable string that identifies a path in a remote
+A compact, human-writable string that identifies content in a remote
 git-hosted repository — without requiring a full URL.
 
 ```
-owner/repo@ref:path
+owner/repo@ref:name
 ```
 
 ## Objectives
@@ -14,16 +14,16 @@ owner/repo@ref:path
 gref aims to be:
 
 - **Obvious** — readable at a glance; looks like the shorthand people
-  already type (`owner/repo`, `owner/repo@v1`, `owner/repo:path`).
+  already type (`owner/repo`, `owner/repo@v1`, `owner/repo:name`).
 - **Minimal** — only the pieces needed to locate content: host, owner,
-  repository, ref, and path.
+  repository, ref, and name.
 - **Portable** — the same string can be parsed by CLIs, package managers,
   agent tools, and config files.
 - **Host-friendly** — defaults to a two-segment `owner/repo` form, with an
   optional host prefix for Gist, GitLab, and other forges.
 
 gref specifies **string syntax and structure**. How a consumer downloads
-content, which ref or path to use when omitted, authentication, and
+content, which ref or name to use when omitted, authentication, and
 caching are **application-defined**.
 
 ## Terminology
@@ -34,14 +34,14 @@ caching are **application-defined**.
 | **owner** | Account, user, or organization |
 | **repo** | Repository name (or gist id on `gist.github.com`) |
 | **ref** | Branch, tag, or commit-ish after `@` |
-| **path** | Repository-relative file or directory path after `:`; trailing `/` means folder |
+| **name** | Identifier after `:`; may be a file path, a folder path (trailing `/`), or an application-specific logical name |
 
 ## Format
 
 The general form is:
 
 ```
-[host/]owner/repo[@ref][:path]
+[host/]owner/repo[@ref][:name]
 ```
 
 Whitespace is not allowed anywhere in a gref. Matching is case-sensitive
@@ -54,7 +54,7 @@ case-insensitively (application-defined when resolving).
 owner/repo
 ```
 
-Implies no explicit host, ref, or path. Consumers apply their own defaults
+Implies no explicit host, ref, or name. Consumers apply their own defaults
 (see [Application defaults](#application-defaults-non-normative)).
 
 ### With ref
@@ -67,32 +67,57 @@ owner/repo@feature/foo
 ```
 
 `ref` is everything after the first `@` following `owner/repo`, up to
-(but not including) a following `:path`, if any. It must not contain
+(but not including) a following `:name`, if any. It must not contain
 whitespace or `:`. It **may** contain `/` (common in branch names).
 
-### With path
+### With name
 
 ```
 owner/repo:src/app.cs
 owner/repo@v1:docs/readme.md
 owner/repo@main:src/
+owner/repo@main:my-skill
 ```
 
-`path` is everything after the first `:` that follows the repository
-segment (and optional `@ref`). Paths use `/` as the separator. A leading
-`/` is not required; consumers should treat `foo/bar` and `/foo/bar` as
-the same repository-relative path.
+`name` is everything after the first `:` that follows the repository
+segment (and optional `@ref`). It is opaque at the grammar level: how a
+consumer interprets it is **application-defined**.
 
-A path that **ends with `/`** denotes a **folder** (tree) reference rather
-than a **file** (blob) reference. Consumers that resolve content should
-treat `src/app.cs` as a file and `src/` as a directory.
+Common interpretations:
+
+| Form of `name` | Typical meaning |
+| --- | --- |
+| Contains `/`, does **not** end with `/` | Repository-relative **file** path (blob) |
+| Ends with `/` | Repository-relative **folder** path (tree) |
+| No `/` (or other application-defined shape) | **Logical name** resolved by the application |
+
+**File and folder paths.** When treated as a repository path, segments use
+`/` as the separator. A leading `/` is not required; consumers should treat
+`foo/bar` and `/foo/bar` as the same repository-relative path. A name that
+**ends with `/`** denotes a **folder** (tree) reference rather than a
+**file** (blob) reference. Consumers that resolve content should treat
+`src/app.cs` as a file and `src/` as a directory.
+
+**Logical names.** Applications **MAY** treat `name` as something other
+than a literal repository path. Examples include:
+
+- a **skill** name looked up in a repo-root `catalog.json` (or similar
+  index);
+- a name resolved via a **conventional folder structure** (for example
+  `skills/{name}/` or `.agents/skills/{name}/`);
+- a package, entrypoint, or other product-specific identifier.
+
+When a logical name is used, the mapping from `name` to repository paths
+(or other artifacts) is entirely application-defined. The gref string
+still carries the same host, owner, repo, and optional ref; only the
+meaning of the suffix after `:` is specialized.
 
 ### With host
 
 ```
-github.com/owner/repo@main:path
+github.com/owner/repo@main:name
 gist.github.com/owner/gistid
-gitlab.com/owner/repo@main:path
+gitlab.com/owner/repo@main:name
 ```
 
 When `host` is present it is a domain-like token: labels of alphanumerics
@@ -143,15 +168,29 @@ When omitted, resolution of `ref` is application-defined. Implementations
 For reproducible shares (lockfiles, citations), prefer **tags** or
 **commit SHAs** over floating branch names.
 
-### Path
+### Name
 
-Optional. Repository-relative path to a file or directory.
+Optional. Identifier for the content to locate within (or relative to)
+the repository.
 
-- If `path` does **not** end with `/`, it denotes a **file** (blob) reference.
-- If `path` **ends with `/`**, it denotes a **folder** (tree) reference.
+At the string level, `name` is an opaque non-empty sequence of printable
+ASCII without whitespace. Applications **MAY** interpret it as:
 
-When omitted, the default path is application-defined (for example a
-well-known entry file, or the repository root as a whole).
+1. **File path** — repository-relative path to a file (blob). Convention:
+   does not end with `/`.
+2. **Folder path** — repository-relative path to a directory (tree).
+   Convention: **ends with `/`**.
+3. **Logical name** — an application-specific key (for example a skill
+   name resolved from a `catalog.json`, a conventional directory layout,
+   or another product index).
+
+The file/folder conventions above are **recommended** for path-like
+names so tools can share meaning without prior agreement. They are not
+mandatory for applications that only use logical names.
+
+When omitted, the default name is application-defined (for example a
+well-known entry file, a default logical entry, or the repository root
+as a whole).
 
 ## Grammar
 
@@ -159,7 +198,7 @@ Normative structure (character classes for `owner` / `repo` / `host` are
 **structural**; see also [Common subset](#common-subset-informative)):
 
 ```abnf
-gref        = [ host "/" ] owner "/" repo [ "@" ref ] [ ":" path ]
+gref        = [ host "/" ] owner "/" repo [ "@" ref ] [ ":" name ]
 
 host        = label *( "." label ) "." tld
 label       = alnum *63( alnum / "-" )
@@ -168,7 +207,7 @@ tld         = 2*alpha
 owner       = 1*( unreserved )
 repo        = 1*( unreserved )
 ref         = 1*( %x21-39 / %x3B-7E )   ; non-empty; no ":" or space
-path        = 1*( %x21-7E )             ; non-empty; no space
+name        = 1*( %x21-7E )             ; non-empty; no space
 
 unreserved  = %x21-2E / %x30-39 / %x3B-3F / %x41-7E
               ; printable ASCII except space, "/" (0x2F), ":" (0x3A), "@" (0x40)
@@ -201,10 +240,10 @@ API may tighten validation for that host.
 ## Examples
 
 ```
-# Defaults for host / ref / path left to the application
+# Defaults for host / ref / name left to the application
 kzu/sandbox
 
-# Explicit ref and path (file)
+# Explicit ref and name (file path)
 kzu/sandbox@v1.2.3:src/hello.cs
 kzu/sandbox@main:program.cs
 kzu/sandbox@feature/foo:src/app.cs
@@ -212,6 +251,10 @@ kzu/sandbox@feature/foo:src/app.cs
 # Folder path (trailing slash)
 kzu/sandbox@main:src/
 kzu/sandbox@v1:docs/guides/
+
+# Logical name (application-resolved; e.g. skill catalog entry)
+kzu/skills@main:code-review
+owner/agents:my-skill
 
 # Explicit host
 github.com/kzu/sandbox@main:hello.cs
@@ -230,7 +273,7 @@ gitlab.com/kzu/runcs@main:program.cs
 A structured gref should format back to:
 
 ```
-[host/]owner/repo[@ref][:path]
+[host/]owner/repo[@ref][:name]
 ```
 
 Omit optional parts that are unset. Do not invent defaults when
@@ -245,19 +288,22 @@ normalize them to gref form before parsing.
 
 ```
 https://github.com/{owner}/{repo}/blob/{ref}/{path}
-→ github.com/{owner}/{repo}@{ref}:{path}
+→ github.com/{owner}/{repo}@{ref}:{name}
 ```
+
+Where `{name}` is the repository-relative path from the blob URL (no
+trailing `/`).
 
 ### GitHub tree URL (folder)
 
 ```
 https://github.com/{owner}/{repo}/tree/{ref}/{path}
-→ github.com/{owner}/{repo}@{ref}:{path}/
+→ github.com/{owner}/{repo}@{ref}:{name}/
 ```
 
-The trailing `/` on the gref path marks a folder reference. If the tree URL
+The trailing `/` on the gref name marks a folder reference. If the tree URL
 points at the repository root (`…/tree/{ref}` with no further path),
-applications **MAY** omit `:path` or use a host-specific root convention.
+applications **MAY** omit `:name` or use a host-specific root convention.
 
 ### GitHub Gist URL
 
@@ -270,14 +316,14 @@ https://gist.github.com/{owner}/{gistid}
 
 ```
 https://gitlab.com/{owner}/{repo}/-/blob/{ref}/{path}
-→ gitlab.com/{owner}/{repo}@{ref}:{path}
+→ gitlab.com/{owner}/{repo}@{ref}:{name}
 ```
 
 ### GitLab tree URL (folder)
 
 ```
 https://gitlab.com/{owner}/{repo}/-/tree/{ref}/{path}
-→ gitlab.com/{owner}/{repo}@{ref}:{path}/
+→ gitlab.com/{owner}/{repo}@{ref}:{name}/
 ```
 
 Other URL shapes are application-defined. Unknown hosts or shapes should
@@ -287,12 +333,12 @@ not be forced into a gref.
 
 | Form | Example | Relationship |
 | --- | --- | --- |
-| Go / module path | `github.com/owner/repo` | Host + owner + repo; no `@ref:path` in the same way |
+| Go / module path | `github.com/owner/repo` | Host + owner + repo; no `@ref:name` in the same way |
 | Git SSH | `git@github.com:owner/repo.git` | Transport URL, not a gref |
 | Raw content URL | `https://raw.githubusercontent.com/...` | Resolved artifact URL; gref is the *input* shorthand |
 
 gref is intentionally close to how developers already cite repository
-paths in chat and CLIs.
+content in chat and CLIs.
 
 ## Application defaults (non-normative)
 
@@ -303,11 +349,16 @@ that resolve grefs to downloadable content.
 | --- | --- |
 | `host` | `github.com` |
 | `ref` | Repository **default branch** (`main` / `master`); or **latest published version** (e.g. newest release tag); or **require** `@ref` |
-| `path` | A conventional entry file, else repository root |
+| `name` | A conventional entry file, a default logical entry, or the repository root |
 
 No single default for `ref` is mandated: a CLI that tracks floating source
 may use the default branch; a package-style runner may pin “latest
 release”; a strict resolver may demand `@ref` every time.
+
+How `name` is resolved is likewise application-defined. A path-oriented
+tool may treat it as a repository-relative file or folder. A catalog-
+oriented tool may look up a skill or package id in `catalog.json` (or a
+conventional directory) and only then fetch concrete paths.
 
 Local path disambiguation is also application-defined. A common pattern:
 
@@ -325,6 +376,8 @@ Local path disambiguation is also application-defined. A common pattern:
   fetching.
 - Do not expand environment variables or shell metacharacters inside
   gref components.
+- Logical-name resolution (catalogs, directory walks) must not allow
+  directory traversal or other path injection beyond the intended tree.
 
 ## Versioning of this document
 

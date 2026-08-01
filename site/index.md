@@ -3,7 +3,7 @@ layout: default
 mode: spec
 version: latest
 title: gref
-description: git-backed remote references — owner/repo@ref:path
+description: git-backed remote references — owner/repo@ref:name
 ---
 
 # gref
