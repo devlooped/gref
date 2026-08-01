@@ -35,11 +35,9 @@ default host to `github.com`).
 ## Spec
 
 The formal grammar and rules live in
-[`gref.md`](https://github.com/devlooped/gref/blob/main/gref.md) and on the
-versioned site:
-
-**[gref.sh](https://gref.sh)** — latest published spec, with prior versions
-available from the version menu.
+[`gref.md`](https://github.com/devlooped/gref/blob/main/gref.md). Published
+releases are mirrored on **[gref.sh](https://gref.sh)** (homepage = latest),
+with prior versions in the version menu.
 
 ## Used by
 

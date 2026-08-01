@@ -444,17 +444,6 @@ pre,
   background: color-mix(in srgb, var(--bg-elevated) 55%, transparent);
 }
 
-/* Pitch tweaks on home */
-
-.pitch h1 {
-  /* readme fragment may not have h1; if it does, tone it */
-}
-
-.pitch > p:first-of-type {
-  font-size: 1.1rem;
-  color: var(--text-muted);
-}
-
 /* Footer */
 
 .site-footer {

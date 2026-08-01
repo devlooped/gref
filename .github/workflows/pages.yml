@@ -7,7 +7,6 @@ on:
     branches: [main]
     paths:
       - "site/**"
-      - "readme.md"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -25,14 +24,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: main
-
-      - name: Resolve includes
-        uses: devlooped/actions-includes@v2
-        with:
-          include: "*.md"
-          exclude: "gref.md"
-          recurse: true
-          validate: true
 
       - name: Publish docs branch
         env:
@@ -60,7 +51,7 @@ jobs:
             cd "$SOURCE"
           fi
 
-          # Overlay Jekyll shell from main (resolved includes). Preserve specs/ and _data/.
+          # Overlay Jekyll shell from main. Preserve specs/ and _data/.
           find "$WORK" -mindepth 1 -maxdepth 1 \
             ! -name '.git' ! -name 'specs' ! -name '_data' \
             -exec rm -rf {} +
@@ -70,7 +61,39 @@ jobs:
 
           mkdir -p "$WORK/specs" "$WORK/_data"
 
-          # Snapshot spec on GitHub Release
+          # Write homepage (and optional versioned page) from a markdown body.
+          # Strips YAML front matter from the source when present.
+          write_spec_page() {
+            local dest="$1"
+            local src="$2"
+            local version="$3"
+            local title="$4"
+            local permalink="$5"
+            {
+              echo "---"
+              echo "layout: default"
+              echo "mode: spec"
+              echo "version: $version"
+              echo "title: $title"
+              echo "description: git-backed remote references — owner/repo@ref:path"
+              if [ -n "$permalink" ]; then
+                echo "permalink: $permalink"
+              fi
+              echo "---"
+              echo
+              awk '
+                BEGIN { fm = 0 }
+                /^---[[:space:]]*$/ {
+                  fm++
+                  if (fm <= 2) next
+                }
+                fm == 1 { next }
+                { print }
+              ' "$src"
+            } > "$dest"
+          }
+
+          # Snapshot spec on GitHub Release; always keep homepage = latest published.
           if [ "$EVENT_NAME" = "release" ]; then
             TAG="$RELEASE_TAG"
             if [ -z "$TAG" ]; then
@@ -78,29 +101,11 @@ jobs:
               exit 1
             fi
 
-            {
-              echo "---"
-              echo "layout: default"
-              echo "mode: spec"
-              echo "version: $TAG"
-              echo "title: gref $TAG"
-              echo "permalink: /specs/$TAG/"
-              echo "---"
-              echo
-              cat "$SOURCE/gref.md"
-            } > "$WORK/specs/${TAG}.md"
+            write_spec_page "$WORK/specs/${TAG}.md" "$SOURCE/gref.md" "$TAG" "gref $TAG" "/specs/$TAG/"
+            write_spec_page "$WORK/index.md" "$SOURCE/gref.md" "latest" "gref" "/"
 
-            {
-              echo "---"
-              echo "layout: default"
-              echo "mode: spec"
-              echo "version: latest"
-              echo "title: gref latest"
-              echo "permalink: /specs/latest/"
-              echo "---"
-              echo
-              cat "$SOURCE/gref.md"
-            } > "$WORK/specs/latest.md"
+            # Drop legacy /specs/latest/ alias if present
+            rm -f "$WORK/specs/latest.md"
 
             # Update versions data: latest + prepend tag if new
             # Heredoc body/delimiter must sit at the run-block base indent so YAML
@@ -129,6 +134,59 @@ jobs:
           )
           print(path.read_text(encoding="utf-8"))
           PY
+          else
+            # Shell-only deploy: rebuild homepage from the latest published snapshot
+            # so site chrome updates do not revive the old landing page.
+            DATA_DIR="$WORK/_data" SPECS_DIR="$WORK/specs" INDEX_OUT="$WORK/index.md" python3 <<'PY'
+          import os, pathlib, re
+
+          data_dir = pathlib.Path(os.environ["DATA_DIR"])
+          specs_dir = pathlib.Path(os.environ["SPECS_DIR"])
+          index_out = pathlib.Path(os.environ["INDEX_OUT"])
+
+          versions_path = data_dir / "versions.yml"
+          latest = None
+          if versions_path.exists():
+              for line in versions_path.read_text(encoding="utf-8").splitlines():
+                  m = re.match(r"latest:\s*(\S+)", line.strip())
+                  if m:
+                      latest = m.group(1)
+                      break
+
+          src = None
+          if latest and (specs_dir / f"{latest}.md").is_file():
+              src = specs_dir / f"{latest}.md"
+          elif (specs_dir / "latest.md").is_file():
+              src = specs_dir / "latest.md"
+
+          if src is None:
+              print("No published spec snapshot; leaving site/index.md placeholder")
+              raise SystemExit(0)
+
+          text = src.read_text(encoding="utf-8")
+          if text.startswith("---"):
+              parts = text.split("---", 2)
+              body = parts[2].lstrip("\n") if len(parts) >= 3 else text
+          else:
+              body = text
+
+          index_out.write_text(
+              "---\n"
+              "layout: default\n"
+              "mode: spec\n"
+              "version: latest\n"
+              "title: gref\n"
+              "description: git-backed remote references — owner/repo@ref:path\n"
+              "permalink: /\n"
+              "---\n\n"
+              + body,
+              encoding="utf-8",
+          )
+          print(f"Homepage rebuilt from {src.name}")
+          PY
+
+            # Drop legacy /specs/latest/ alias if present
+            rm -f "$WORK/specs/latest.md"
           fi
 
           cd "$WORK"
